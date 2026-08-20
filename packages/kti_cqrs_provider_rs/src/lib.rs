@@ -1,3 +1,3 @@
-pub mod di;
-pub mod provider;
-pub use kti_cqrs_rs;
+pub mod adapters;
+pub use kti_cqrs_rs::errors;
+pub use kti_cqrs_rs::ports;

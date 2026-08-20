@@ -1,5 +1,18 @@
 # Changelog
 
+## Version 0.4.0 BREAKING CHANGES
+* Update `ioc_container_rs` & `kti_cqrs_rs` to the new port based API
+* Replace `ContextPort` with `ContainerPort`
+* Replace token based `AdapterPort<T>` with `AdapterPort` + `construct(...)`
+* `get_adapter(...)` is no longer async
+* Buses take handlers by value instead of `Box<dyn ...>`
+* Handlers own their `Output`, `Result` is no longer forced
+* `ServiceBusPort::event` is sync, the handler is spawned on the tokio runtime
+* Move providers from `provider/` to `adapters/`
+* Replace `create_cqrs_provider_di(di)` with `CqrsProvider::create_di(di)`
+* Add `InjectCqrsBus` to resolve the bus from a context
+* Add tests for the provider, the DI wiring and the event dispatch
+
 ## Version 0.3.2
 * Add derive clone to `CqrsProvider` struct
 

@@ -1,12 +1,17 @@
 [workspace]
-package.version = "0.3.2"
+package.version = "0.4.0"
 package.edition = "2024"
 package.license = "MIT OR Apache-2.0"
-resolver = "2"
+resolver = "3"
 members = ["packages/kti_cqrs_provider_rs", "packages/example"]
 
 [workspace.dependencies]
-ioc_container_rs = { version = "0.2.1" }
-kti_cqrs_rs = { version = "0.3.0" }
-tokio = { version = "1.47.1", features = ["rt-multi-thread", "sync", "time"] }
-async-trait = "0.1.88"
+ioc_container_rs = { git = "https://github.com/kotletti/ioc_container_rs", branch = "stage" }
+kti_cqrs_rs = { git = "https://github.com/kotletti/kti_cqrs_rs", branch = "stage" }
+tokio = { version = "1.53.1", features = [
+  "rt-multi-thread",
+  "sync",
+  "time",
+  "macros",
+] }
+async-trait = "0.1.92"

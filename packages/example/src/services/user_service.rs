@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
-use async_trait::async_trait;
-use ioc_container_rs::ports::adapter_port::AdapterPort;
-use kti_cqrs_provider_rs::kti_cqrs_rs::errors::error::Error;
+use ioc_container_rs::{
+    errors::error::Error,
+    ports::{adapter_port::AdapterPort, container_port::ContainerPort},
+};
 use tokio::sync::RwLock;
 
 #[derive(Clone, Debug)]
@@ -33,10 +34,18 @@ pub struct UserService {
     users: Arc<RwLock<Vec<User>>>,
 }
 
-#[async_trait]
-impl AdapterPort<UserService> for UserService {
-    fn token() -> &'static str {
-        "USER_SERVICE"
+impl AdapterPort for UserService {
+    fn construct(_: &Arc<dyn ContainerPort>) -> Result<Arc<Self>, Error> {
+        Ok(Arc::new(Self::new(Arc::new(RwLock::new(vec![])))))
+    }
+}
+
+pub trait InjectUserService {
+    fn inject_user_service(
+        &self,
+        context: &Arc<dyn ContainerPort>,
+    ) -> Result<Arc<UserService>, Error> {
+        UserService::get_adapter(context)
     }
 }
 
