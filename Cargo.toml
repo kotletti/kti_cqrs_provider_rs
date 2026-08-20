@@ -6,8 +6,8 @@ resolver = "3"
 members = ["packages/kti_cqrs_provider_rs", "packages/example"]
 
 [workspace.dependencies]
-ioc_container_rs = { git = "https://github.com/kotletti/ioc_container_rs", branch = "stage" }
-kti_cqrs_rs = { git = "https://github.com/kotletti/kti_cqrs_rs", branch = "stage" }
+ioc_container_rs = { version = "0.3.0" }
+kti_cqrs_rs = { version = "0.4.0" }
 tokio = { version = "1.53.1", features = [
   "rt-multi-thread",
   "sync",

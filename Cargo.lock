@@ -26,7 +26,8 @@ dependencies = [
 [[package]]
 name = "ioc_container_rs"
 version = "0.3.0"
-source = "git+https://github.com/kotletti/ioc_container_rs?branch=stage#6cc0841d5cae2f730ec459e976d4e5820d7691ae"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59b1bd798794913fe2774bf564817df454ff2e0bfe312c9c1fcd4df6fa546054"
 
 [[package]]
 name = "kti_cqrs_provider_rs"
@@ -41,7 +42,8 @@ dependencies = [
 [[package]]
 name = "kti_cqrs_rs"
 version = "0.4.0"
-source = "git+https://github.com/kotletti/kti_cqrs_rs?branch=stage#0ed060aab3e1998382148d4c62c8b4441a124a4f"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46c4202a5f04c91e8507baec2729d7a38c2ddc12c907589fae5abe5b0222be7c"
 dependencies = [
  "async-trait",
 ]
