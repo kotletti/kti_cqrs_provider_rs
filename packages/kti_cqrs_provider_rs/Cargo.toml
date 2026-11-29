@@ -11,5 +11,7 @@ readme = "../../README.md"
 [dependencies]
 ioc_container_rs = { workspace = true }
 kti_cqrs_rs = { workspace = true }
-tokio = { workspace = true }
 async-trait = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }

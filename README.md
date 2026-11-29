@@ -1,45 +1,81 @@
 # CQRS provider with ioc container
 
-### Wrapped kti_cqrs_rs via provider for more complex usage
+### Wires kti_cqrs_rs buses into ioc_container_rs
 
-`CqrsProvider` implements `ServiceBusPort` on top of three buses bound in the
-container, so a handler is executed with the container itself as its context.
+`ServiceBusProvider` implements `ServiceBusPort` on top of three buses bound in the
+container. Each bus is bound behind `BusProviderPort<Bus>`, so it can also be
+resolved on its own.
 
-Wire it up with `create_di`, then add your own adapters:
+The application builds its buses with the `kti_cqrs_rs` builders and wraps them in
+`BusProvider`. Handlers are plain values registered in the bus builder, they are
+never bound in the container.
 
 ```rust
-use ioc_container_rs::adapters::{app_context::AppContext, di::DI};
-use kti_cqrs_provider_rs::adapters::cqrs_provider::CqrsProvider;
+use kti_cqrs_provider_rs::{
+    adapters::bus_provider::BusProvider,
+    kti_cqrs_adapters_rs::query_bus_adapter::QueryBusAdapter,
+    ports::bus_provider_port::BusProviderPort,
+};
 
-fn create_di() -> Result<Arc<dyn ContainerPort>, Error> {
-    let store = Arc::new(RwLock::new(vec![]));
+pub struct AppQueryBus;
 
-    let di = CqrsProvider::create_di(DI::new())?
-        .bind_instance::<UserService>(Arc::new(UserService::new(store)))?
-        .bind::<UserController>()?
-        .build::<AppContext>();
+impl<Context: ContextResolverPort> AdapterPort<dyn BusProviderPort<QueryBusAdapter>, Context>
+    for AppQueryBus
+{
+    async fn construct(
+        context: &Context,
+    ) -> Result<Arc<dyn BusProviderPort<QueryBusAdapter>>, Error> {
+        let service = context.resolve::<UserService>()?;
 
-    Ok(di)
+        let bus = QueryBusAdapter::builder()
+            .register(GetUserByNameHandler::new(service))
+            .build()?;
+
+        Ok(Arc::new(BusProvider::new(bus)))
+    }
 }
 ```
+
+`AppCommandBus` and `AppEventBus` are built the same way with
+`CommandBusAdapter::builder()` and `EventBusAdapter::builder()`.
+
+Wire it up with `ServiceBusProvider::bind`, then add your own adapters:
+
+```rust
+use ioc_container_rs::adapters::{app_context::AppContext, di::AppDI};
+use kti_cqrs_provider_rs::adapters::service_bus_provider::ServiceBusProvider;
+
+async fn create_di() -> Result<Arc<AppContext>, Error> {
+    let di = AppDI::default().bind::<UserService, UserService>();
+
+    ServiceBusProvider::bind::<AppCommandBus, AppQueryBus, AppEventBus, _>(di)
+        .bind::<UserController, UserController>()
+        .build()
+        .await
+}
+```
+
+The container builds adapters in bind order, so bind the services the handlers
+depend on before `ServiceBusProvider::bind`. Buses are bound as events, commands,
+queries: a bus must not depend on another bus.
 
 Simple example (existed in repo)
 
 ```rust
 pub struct UserController {
-    cqrs_bus: Arc<CqrsProvider>,
+    cqrs_bus: Arc<ServiceBusProvider>,
 }
 
-impl AdapterPort for UserController {
-    fn construct(context: &Arc<dyn ContainerPort>) -> Result<Arc<Self>, Error> {
-        let cqrs_bus = CqrsProvider::get_adapter(context)?;
+impl<Context: ContextResolverPort> AdapterPort<Self, Context> for UserController {
+    async fn construct(context: &Context) -> Result<Arc<Self>, Error> {
+        let cqrs_bus = context.resolve::<ServiceBusProvider>()?;
 
         Ok(Arc::new(Self::new(cqrs_bus)))
     }
 }
 
 impl UserController {
-    pub fn new(cqrs_bus: Arc<CqrsProvider>) -> Self {
+    pub fn new(cqrs_bus: Arc<ServiceBusProvider>) -> Self {
         Self { cqrs_bus }
     }
 
@@ -55,40 +91,42 @@ impl UserController {
         self.cqrs_bus.command(command).await
     }
 
-    pub fn update_user_name(&self, current_name: &str, new_name: &str) {
+    pub fn update_user_name(&self, current_name: &str, new_name: &str) -> Result<(), Error> {
         let event = RenameUserEvent::new(current_name, new_name);
 
         self.cqrs_bus.event(event);
+
+        Ok(())
     }
 }
 ```
 
-Handlers are taken by value and own their `Output`, so a fallible handler puts a
-`Result` into it:
+A query, command or event is a plain message, its handler is a separate type that
+receives its dependencies in the constructor:
 
 ```rust
+impl QueryPort for GetUserByNameQuery {
+    type Output = Option<User>;
+}
+
+pub struct GetUserByNameHandler {
+    service: Arc<UserService>,
+}
+
 #[async_trait]
-impl QueryHandlerPort for GetUserByNameQuery {
-    type Context = Arc<dyn ContainerPort>;
-    type Output = Result<Option<User>, Error>;
-
-    async fn execute(&self, context: Self::Context) -> Self::Output {
-        let service = self.inject_user_service(&context)?;
-
-        service.get_user_by_name(&self.name).await
+impl QueryHandlerPort<GetUserByNameQuery> for GetUserByNameHandler {
+    async fn handle(&self, query: GetUserByNameQuery) -> Result<Option<User>, Error> {
+        self.service.get_user_by_name(&query.name).await
     }
 }
 ```
 
-Anything that has to reach the bus from inside a handler can pull it out of the
-context through `InjectCqrsBus`:
+A single bus can be resolved without the facade:
 
 ```rust
-impl InjectCqrsBus for CreateSafeUserCommand {}
+let queries = context.resolve::<dyn BusProviderPort<QueryBusAdapter>>()?;
 
-let cqrs_bus = self.inject_cqrs_bus(&context)?;
-
-let user = cqrs_bus.query(GetUserByNameQuery::new(&self.name)).await?;
+let user = queries.bus().send(GetUserByNameQuery::new("Andrey")).await?;
 ```
 
 `ServiceBusPort::event` is sync and fire-and-forget: the handler is spawned on the

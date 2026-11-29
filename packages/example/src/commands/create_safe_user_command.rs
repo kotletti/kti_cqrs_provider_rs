@@ -1,17 +1,12 @@
 use std::sync::Arc;
 
-use crate::{
-    queries::get_user_by_name_query::GetUserByNameQuery,
-    services::user_service::{InjectUserService, User},
-};
 use async_trait::async_trait;
-use ioc_container_rs::{errors::error::Error, ports::container_port::ContainerPort};
-use kti_cqrs_provider_rs::{
-    adapters::cqrs_provider::InjectCqrsBus,
-    ports::{
-        bus::service_bus_port::ServiceBusPort, handler::command_handler_port::CommandHandlerPort,
-    },
+use ioc_container_rs::errors::error::Error;
+use kti_cqrs_provider_rs::kti_cqrs_ports_rs::{
+    command_port::CommandPort, handler::command_handler_port::CommandHandlerPort,
 };
+
+use crate::services::user_service::{User, UserService};
 
 pub struct CreateSafeUserCommand {
     name: String,
@@ -27,28 +22,34 @@ impl CreateSafeUserCommand {
     }
 }
 
-impl InjectUserService for CreateSafeUserCommand {}
-impl InjectCqrsBus for CreateSafeUserCommand {}
+impl CommandPort for CreateSafeUserCommand {
+    type Output = ();
+}
+
+pub struct CreateSafeUserHandler {
+    service: Arc<UserService>,
+}
+
+impl CreateSafeUserHandler {
+    pub fn new(service: Arc<UserService>) -> Self {
+        Self { service }
+    }
+}
 
 #[async_trait]
-impl CommandHandlerPort for CreateSafeUserCommand {
-    type Context = Arc<dyn ContainerPort>;
-    type Output = Result<(), Error>;
-
-    async fn execute(&self, context: Self::Context) -> Self::Output {
-        let service = self.inject_user_service(&context)?;
-        let cqrs_bus = self.inject_cqrs_bus(&context)?;
-
-        let check_user_query = GetUserByNameQuery::new(&self.name);
-
-        let user = cqrs_bus.query(check_user_query).await?;
-
-        if user.is_some() {
+impl CommandHandlerPort<CreateSafeUserCommand> for CreateSafeUserHandler {
+    async fn handle(&self, command: CreateSafeUserCommand) -> Result<(), Error> {
+        if self
+            .service
+            .get_user_by_name(&command.name)
+            .await?
+            .is_some()
+        {
             return Err("User already exists".into());
         }
 
-        service
-            .create_user(User::new(&self.name, &self.email))
+        self.service
+            .create_user(User::new(&command.name, &command.email))
             .await
     }
 }
