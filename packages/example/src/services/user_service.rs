@@ -34,7 +34,7 @@ pub struct UserService {
 }
 
 impl<Context: ContextResolverPort> AdapterPort<Self, Context> for UserService {
-    async fn construct(_: &Context) -> Result<Arc<Self>, Error> {
+    async fn construct(_: &Arc<Context>) -> Result<Arc<Self>, Error> {
         Ok(Arc::new(Self::new(vec![])))
     }
 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use ioc_container_rs::errors::error::Error;
+use ioc_container_rs::{adapters::app_context::AppContext, errors::error::Error};
 use kti_cqrs_provider_rs::kti_cqrs_ports_rs::{
     command_port::CommandPort, handler::command_handler_port::CommandHandlerPort,
 };
@@ -37,8 +37,8 @@ impl CreateSafeUserHandler {
 }
 
 #[async_trait]
-impl CommandHandlerPort<CreateSafeUserCommand> for CreateSafeUserHandler {
-    async fn handle(&self, command: CreateSafeUserCommand) -> Result<(), Error> {
+impl CommandHandlerPort<CreateSafeUserCommand, AppContext> for CreateSafeUserHandler {
+    async fn handle(&self, command: CreateSafeUserCommand, _: &AppContext) -> Result<(), Error> {
         if self
             .service
             .get_user_by_name(&command.name)

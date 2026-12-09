@@ -19,7 +19,7 @@ impl<Context: ContextResolverPort> AdapterPort<dyn BusProviderPort<QueryBusAdapt
     for AppQueryBus
 {
     async fn construct(
-        context: &Context,
+        context: &Arc<Context>,
     ) -> Result<Arc<dyn BusProviderPort<QueryBusAdapter>>, Error> {
         let service = context.resolve::<UserService>()?;
 

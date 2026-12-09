@@ -17,7 +17,7 @@ impl<Context: ContextResolverPort> AdapterPort<dyn BusProviderPort<EventBusAdapt
     for AppEventBus
 {
     async fn construct(
-        context: &Context,
+        context: &Arc<Context>,
     ) -> Result<Arc<dyn BusProviderPort<EventBusAdapter>>, Error> {
         let service = context.resolve::<UserService>()?;
 

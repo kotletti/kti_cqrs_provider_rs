@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use ioc_container_rs::errors::error::Error;
+use ioc_container_rs::{adapters::app_context::AppContext, errors::error::Error};
 use kti_cqrs_provider_rs::kti_cqrs_ports_rs::{
     command_port::CommandPort, handler::command_handler_port::CommandHandlerPort,
 };
@@ -37,8 +37,8 @@ impl CreateUserHandler {
 }
 
 #[async_trait]
-impl CommandHandlerPort<CreateUserCommand> for CreateUserHandler {
-    async fn handle(&self, command: CreateUserCommand) -> Result<(), Error> {
+impl CommandHandlerPort<CreateUserCommand, AppContext> for CreateUserHandler {
+    async fn handle(&self, command: CreateUserCommand, _: &AppContext) -> Result<(), Error> {
         self.service
             .create_user(User::new(&command.name, &command.email))
             .await

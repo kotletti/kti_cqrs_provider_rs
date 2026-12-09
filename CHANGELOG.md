@@ -2,15 +2,20 @@
 
 ## Version 0.5.0 BREAKING CHANGES
 * Update `ioc_container_rs` to v0.4.0 & `kti_cqrs_rs` to v0.5.0
-* `AdapterPort<Port, Context>` with async `construct(context)` replaces `get_adapter(...)`
-* Replace `CqrsProvider` with `ServiceBusProvider<CommandBus, QueryBus, EventBus>`
+* `AdapterPort<Port, Context>` with async `construct(&Arc<Context>)` replaces `get_adapter(...)`
+* Replace `CqrsProvider` with `ServiceBusProvider<Context = AppContext, CommandBus, QueryBus, EventBus>`
+* Keep the container context in `ServiceBusProvider` and pass it to every handler as `&Context`
+* Let any handler send a command, a query or an event: resolve `ServiceBusProvider` from the context
+* Add `ServiceBusProviderPort`: `command`, `query` & `event` without a context, the provider adds its own
+* Make `ServiceBusProviderPort::event` async, it waits for the handler and logs its error
 * Add `BusProviderPort<Bus>` & `BusProvider<Bus>`: each bus is bound and resolved on its own
-* Replace `CqrsProvider::create_di(di)` with `ServiceBusProvider::bind::<Commands, Queries, Events, _>(di)`
+* Replace `CqrsProvider::create_di(di)` with `ServiceBusProvider::bind::<Commands, Queries, Events>(di)`
 * Buses are built by the application with the `kti_cqrs_rs` builders, handlers are not bound in the container
+* Support a custom context: `ServiceBusProvider<TenantContext>` over `DI<TenantContext>`
 * Remove `InjectCqrsBus`
 * Re-export `kti_cqrs_rs::adapters` as `kti_cqrs_adapters_rs`
 * Move `tokio` to dev-dependencies
-* Migrate the example & tests to the new API
+* Migrate the example & tests to the new API, add tests for handlers using other buses & a custom context
 
 ## Version 0.4.0 BREAKING CHANGES
 * Update `ioc_container_rs` & `kti_cqrs_rs` to the new port based API

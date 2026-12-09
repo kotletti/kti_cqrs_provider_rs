@@ -16,7 +16,7 @@ use ioc_container_rs::{
 };
 use kti_cqrs_provider_rs::{
     adapters::service_bus_provider::ServiceBusProvider,
-    kti_cqrs_ports_rs::bus::service_bus_port::ServiceBusPort,
+    ports::service_bus_provider_port::ServiceBusProviderPort,
 };
 use queries::get_user_by_name_query::GetUserByNameQuery;
 use services::user_service::User;
@@ -26,7 +26,7 @@ pub struct UserController {
 }
 
 impl<Context: ContextResolverPort> AdapterPort<Self, Context> for UserController {
-    async fn construct(context: &Context) -> Result<Arc<Self>, Error> {
+    async fn construct(context: &Arc<Context>) -> Result<Arc<Self>, Error> {
         let cqrs_bus = context.resolve::<ServiceBusProvider>()?;
 
         Ok(Arc::new(Self::new(cqrs_bus)))
@@ -62,10 +62,10 @@ impl UserController {
         self.cqrs_bus.command(command).await
     }
 
-    pub fn update_user_name(&self, current_name: &str, new_name: &str) -> Result<(), Error> {
+    pub async fn update_user_name(&self, current_name: &str, new_name: &str) -> Result<(), Error> {
         let event = RenameUserEvent::new(current_name, new_name);
 
-        self.cqrs_bus.event(event);
+        self.cqrs_bus.event(event).await;
 
         Ok(())
     }
@@ -84,14 +84,6 @@ mod tests {
         services::user_service::UserService,
     };
 
-    struct SeededUserService;
-
-    impl<Context: ContextResolverPort> AdapterPort<UserService, Context> for SeededUserService {
-        async fn construct(_: &Context) -> Result<Arc<UserService>, Error> {
-            Ok(Arc::new(UserService::new(get_users())))
-        }
-    }
-
     fn get_users() -> Vec<User> {
         vec![
             User::new("Andrey", "andrey@mail.domain"),
@@ -100,10 +92,18 @@ mod tests {
         ]
     }
 
+    struct SeededUserService;
+
+    impl<Context: ContextResolverPort> AdapterPort<UserService, Context> for SeededUserService {
+        async fn construct(_: &Arc<Context>) -> Result<Arc<UserService>, Error> {
+            Ok(Arc::new(UserService::new(get_users())))
+        }
+    }
+
     async fn create_di() -> Result<Arc<AppContext>, Error> {
         let di = AppDI::default().bind::<UserService, SeededUserService>();
 
-        ServiceBusProvider::bind::<AppCommandBus, AppQueryBus, AppEventBus, _>(di)
+        ServiceBusProvider::bind::<AppCommandBus, AppQueryBus, AppEventBus>(di)
             .bind::<UserController, UserController>()
             .build()
             .await
@@ -218,7 +218,9 @@ mod tests {
         let current_user_name = "Daria";
         let new_user_name = "Rita";
 
-        controller.update_user_name(current_user_name, new_user_name)?;
+        controller
+            .update_user_name(current_user_name, new_user_name)
+            .await?;
 
         sleep(Duration::from_secs(1)).await;
 

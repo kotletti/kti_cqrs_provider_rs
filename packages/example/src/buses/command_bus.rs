@@ -24,7 +24,7 @@ impl<Context: ContextResolverPort> AdapterPort<dyn BusProviderPort<CommandBusAda
     for AppCommandBus
 {
     async fn construct(
-        context: &Context,
+        context: &Arc<Context>,
     ) -> Result<Arc<dyn BusProviderPort<CommandBusAdapter>>, Error> {
         let service = context.resolve::<UserService>()?;
 

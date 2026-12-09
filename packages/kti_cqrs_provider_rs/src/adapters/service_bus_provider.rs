@@ -2,11 +2,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use ioc_container_rs::{
-    adapters::di::DI,
+    adapters::{app_context::AppContext, di::DI},
     errors::error::Error,
     ports::{
         adapter_port::AdapterPort,
-        context_port::{ContextReaderPort, ContextResolverPort, ContextWriterPort},
+        context_port::{
+            ContextCreationPort, ContextReaderPort, ContextResolverPort, ContextWriterPort,
+        },
     },
 };
 use kti_cqrs_rs::{
@@ -25,70 +27,135 @@ use kti_cqrs_rs::{
     },
 };
 
-use crate::ports::bus_provider_port::BusProviderPort;
+use crate::ports::{
+    bus_provider_port::BusProviderPort, service_bus_provider_port::ServiceBusProviderPort,
+};
 
-pub struct ServiceBusProvider<
-    CommandBus = CommandBusAdapter,
-    QueryBus = QueryBusAdapter,
-    EventBus = EventBusAdapter,
-> {
+struct Inner<CommandBus = CommandBusAdapter, QueryBus = QueryBusAdapter, EventBus = EventBusAdapter>
+{
     command: Arc<dyn BusProviderPort<CommandBus>>,
     query: Arc<dyn BusProviderPort<QueryBus>>,
     event: Arc<dyn BusProviderPort<EventBus>>,
 }
 
-impl ServiceBusProvider {
-    pub fn bind<Commands, Queries, Events, Context>(di: DI<Context>) -> DI<Context>
+pub struct ServiceBusProvider<
+    Context = AppContext,
+    CommandBus = CommandBusAdapter,
+    QueryBus = QueryBusAdapter,
+    EventBus = EventBusAdapter,
+> {
+    inner: Inner<CommandBus, QueryBus, EventBus>,
+    context: Arc<Context>,
+}
+
+impl<Context> ServiceBusProvider<Context>
+where
+    Context: ContextCreationPort + ContextReaderPort + ContextWriterPort + Default,
+{
+    pub fn bind<Commands, Queries, Events>(di: DI<Context>) -> DI<Context>
     where
         Commands: AdapterPort<dyn BusProviderPort<CommandBusAdapter>, Context>,
         Queries: AdapterPort<dyn BusProviderPort<QueryBusAdapter>, Context>,
         Events: AdapterPort<dyn BusProviderPort<EventBusAdapter>, Context>,
-        Context: ContextReaderPort + ContextWriterPort + ContextResolverPort + Default,
     {
         di.bind::<dyn BusProviderPort<EventBusAdapter>, Events>()
             .bind::<dyn BusProviderPort<CommandBusAdapter>, Commands>()
             .bind::<dyn BusProviderPort<QueryBusAdapter>, Queries>()
-            .bind::<ServiceBusProvider, ServiceBusProvider>()
+            .bind::<Self, Self>()
     }
 }
 
-impl<Context, CommandBus, QueryBus, EventBus> AdapterPort<Self, Context>
-    for ServiceBusProvider<CommandBus, QueryBus, EventBus>
+#[async_trait]
+impl<Context, CommandBus, QueryBus, EventBus> ServiceBusProviderPort
+    for ServiceBusProvider<Context, CommandBus, QueryBus, EventBus>
 where
     Context: ContextResolverPort,
     CommandBus: CommandBusPort + 'static,
     QueryBus: QueryBusPort + 'static,
     EventBus: EventBusPort + 'static,
 {
-    async fn construct(context: &Context) -> Result<Arc<Self>, Error> {
+    async fn command<Command>(&self, command: Command) -> Result<Command::Output, Error>
+    where
+        Command: CommandPort,
+    {
+        self.inner.command(command, self.context.as_ref()).await
+    }
+
+    async fn query<Query>(&self, query: Query) -> Result<Query::Output, Error>
+    where
+        Query: QueryPort,
+    {
+        self.inner.query(query, self.context.as_ref()).await
+    }
+
+    async fn event<Event>(&self, event: Event)
+    where
+        Event: EventPort,
+    {
+        self.inner.event(event, self.context.as_ref()).await
+    }
+}
+
+impl<Context, CommandBus, QueryBus, EventBus> AdapterPort<Self, Context>
+    for ServiceBusProvider<Context, CommandBus, QueryBus, EventBus>
+where
+    Context: ContextResolverPort,
+    CommandBus: CommandBusPort + 'static,
+    QueryBus: QueryBusPort + 'static,
+    EventBus: EventBusPort + 'static,
+{
+    async fn construct(context: &Arc<Context>) -> Result<Arc<Self>, Error> {
+        let command = context.resolve::<dyn BusProviderPort<CommandBus>>()?;
+        let query = context.resolve::<dyn BusProviderPort<QueryBus>>()?;
+        let event = context.resolve::<dyn BusProviderPort<EventBus>>()?;
+
         Ok(Arc::new(Self {
-            command: context.resolve::<dyn BusProviderPort<CommandBus>>()?,
-            query: context.resolve::<dyn BusProviderPort<QueryBus>>()?,
-            event: context.resolve::<dyn BusProviderPort<EventBus>>()?,
+            inner: Inner {
+                command,
+                query,
+                event,
+            },
+            context: context.clone(),
         }))
     }
 }
 
 #[async_trait]
-impl<CommandBus, QueryBus, EventBus> ServiceBusPort
-    for ServiceBusProvider<CommandBus, QueryBus, EventBus>
+impl<CommandBus, QueryBus, EventBus> ServiceBusPort for Inner<CommandBus, QueryBus, EventBus>
 where
     CommandBus: CommandBusPort + 'static,
     QueryBus: QueryBusPort + 'static,
     EventBus: EventBusPort + 'static,
 {
-    async fn command<Command: CommandPort>(
+    async fn command<Command, Context>(
         &self,
         command: Command,
-    ) -> Result<Command::Output, Error> {
-        self.command.bus().send(command).await
+        context: &Context,
+    ) -> Result<Command::Output, Error>
+    where
+        Command: CommandPort,
+        Context: Send + Sync + 'static,
+    {
+        self.command.bus().send(command, context).await
     }
 
-    async fn query<Query: QueryPort>(&self, query: Query) -> Result<Query::Output, Error> {
-        self.query.bus().send(query).await
+    async fn query<Query, Context>(
+        &self,
+        query: Query,
+        context: &Context,
+    ) -> Result<Query::Output, Error>
+    where
+        Query: QueryPort,
+        Context: Send + Sync + 'static,
+    {
+        self.query.bus().send(query, context).await
     }
 
-    fn event<Event: EventPort>(&self, event: Event) {
-        self.event.bus().send(event);
+    async fn event<Event, Context>(&self, event: Event, context: &Context)
+    where
+        Event: EventPort,
+        Context: Send + Sync + 'static,
+    {
+        self.event.bus().send(event, context).await;
     }
 }

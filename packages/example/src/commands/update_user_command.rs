@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use ioc_container_rs::errors::error::Error;
+use ioc_container_rs::{adapters::app_context::AppContext, errors::error::Error};
 use kti_cqrs_provider_rs::kti_cqrs_ports_rs::{
     command_port::CommandPort, handler::command_handler_port::CommandHandlerPort,
 };
@@ -37,8 +37,8 @@ impl UpdateUserHandler {
 }
 
 #[async_trait]
-impl CommandHandlerPort<UpdateUserCommand> for UpdateUserHandler {
-    async fn handle(&self, command: UpdateUserCommand) -> Result<(), Error> {
+impl CommandHandlerPort<UpdateUserCommand, AppContext> for UpdateUserHandler {
+    async fn handle(&self, command: UpdateUserCommand, _: &AppContext) -> Result<(), Error> {
         self.service
             .update_user_email(&command.name, &command.email)
             .await
