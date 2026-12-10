@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use ioc_container_rs::{adapters::app_context::AppContext, errors::error::Error};
+use kti_cqrs_provider_rs::kti_cqrs_ports_rs::{
+    command_port::CommandPort, handler::command_handler_port::CommandHandlerPort,
+};
 
-use ioc_container_rs::{errors::error::Error, ports::container_port::ContainerPort};
-use kti_cqrs_provider_rs::ports::handler::command_handler_port::CommandHandlerPort;
-
-use crate::services::user_service::InjectUserService;
+use crate::services::user_service::UserService;
 
 pub struct UpdateUserCommand {
     name: String,
@@ -21,16 +22,25 @@ impl UpdateUserCommand {
     }
 }
 
-impl InjectUserService for UpdateUserCommand {}
+impl CommandPort for UpdateUserCommand {
+    type Output = ();
+}
+
+pub struct UpdateUserHandler {
+    service: Arc<UserService>,
+}
+
+impl UpdateUserHandler {
+    pub fn new(service: Arc<UserService>) -> Self {
+        Self { service }
+    }
+}
 
 #[async_trait]
-impl CommandHandlerPort for UpdateUserCommand {
-    type Context = Arc<dyn ContainerPort>;
-    type Output = Result<(), Error>;
-
-    async fn execute(&self, context: Self::Context) -> Self::Output {
-        let service = self.inject_user_service(&context)?;
-
-        service.update_user_email(&self.name, &self.email).await
+impl CommandHandlerPort<UpdateUserCommand, AppContext> for UpdateUserHandler {
+    async fn handle(&self, command: UpdateUserCommand, _: &AppContext) -> Result<(), Error> {
+        self.service
+            .update_user_email(&command.name, &command.email)
+            .await
     }
 }

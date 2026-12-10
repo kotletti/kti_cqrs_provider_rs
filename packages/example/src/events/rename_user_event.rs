@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use ioc_container_rs::{errors::error::Error, ports::container_port::ContainerPort};
-use kti_cqrs_provider_rs::ports::handler::event_handler_port::EventHandlerPort;
+use ioc_container_rs::{adapters::app_context::AppContext, errors::error::Error};
+use kti_cqrs_provider_rs::kti_cqrs_ports_rs::{
+    event_port::EventPort, handler::event_handler_port::EventHandlerPort,
+};
 
-use crate::services::user_service::InjectUserService;
+use crate::services::user_service::UserService;
 
 pub struct RenameUserEvent {
     current_name: String,
@@ -20,19 +22,23 @@ impl RenameUserEvent {
     }
 }
 
-impl InjectUserService for RenameUserEvent {}
+impl EventPort for RenameUserEvent {}
+
+pub struct RenameUserHandler {
+    service: Arc<UserService>,
+}
+
+impl RenameUserHandler {
+    pub fn new(service: Arc<UserService>) -> Self {
+        Self { service }
+    }
+}
 
 #[async_trait]
-impl EventHandlerPort for RenameUserEvent {
-    type Context = Arc<dyn ContainerPort>;
-
-    async fn execute(&self, context: Self::Context) -> Result<(), Error> {
-        let service = self.inject_user_service(&context)?;
-
-        service
-            .update_user_name(&self.current_name, &self.new_name)
-            .await?;
-
-        Ok(())
+impl EventHandlerPort<RenameUserEvent, AppContext> for RenameUserHandler {
+    async fn handle(&self, event: RenameUserEvent, _: &AppContext) -> Result<(), Error> {
+        self.service
+            .update_user_name(&event.current_name, &event.new_name)
+            .await
     }
 }

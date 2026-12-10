@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ioc_container_rs::{
     errors::error::Error,
-    ports::{adapter_port::AdapterPort, container_port::ContainerPort},
+    ports::{adapter_port::AdapterPort, context_port::ContextResolverPort},
 };
 use tokio::sync::RwLock;
 
@@ -29,43 +29,31 @@ impl User {
     }
 }
 
-#[derive(Clone)]
 pub struct UserService {
-    users: Arc<RwLock<Vec<User>>>,
+    users: RwLock<Vec<User>>,
 }
 
-impl AdapterPort for UserService {
-    fn construct(_: &Arc<dyn ContainerPort>) -> Result<Arc<Self>, Error> {
-        Ok(Arc::new(Self::new(Arc::new(RwLock::new(vec![])))))
-    }
-}
-
-pub trait InjectUserService {
-    fn inject_user_service(
-        &self,
-        context: &Arc<dyn ContainerPort>,
-    ) -> Result<Arc<UserService>, Error> {
-        UserService::get_adapter(context)
+impl<Context: ContextResolverPort> AdapterPort<Self, Context> for UserService {
+    async fn construct(_: &Arc<Context>) -> Result<Arc<Self>, Error> {
+        Ok(Arc::new(Self::new(vec![])))
     }
 }
 
 impl UserService {
-    pub fn new(users: Arc<RwLock<Vec<User>>>) -> Self {
-        Self { users }
+    pub fn new(users: Vec<User>) -> Self {
+        Self {
+            users: RwLock::new(users),
+        }
     }
 
     pub async fn get_user_by_name(&self, name: &str) -> Result<Option<User>, Error> {
         let users = self.users.read().await;
 
-        let user = users.iter().find(|i| i.name.eq(name)).cloned();
-
-        Ok(user)
+        Ok(users.iter().find(|i| i.name == name).cloned())
     }
 
     pub async fn create_user(&self, user: User) -> Result<(), Error> {
-        let mut users = self.users.write().await;
-
-        users.push(user);
+        self.users.write().await.push(user);
 
         Ok(())
     }
@@ -73,14 +61,12 @@ impl UserService {
     pub async fn update_user_email(&self, name: &str, email: &str) -> Result<(), Error> {
         let mut users = self.users.write().await;
 
-        let index = match users.iter().position(|i| i.name == name) {
-            Some(r) => r,
-            None => return Err("Cant find user by name.".into()),
-        };
+        let user = users
+            .iter_mut()
+            .find(|i| i.name == name)
+            .ok_or("Cant find user by name.")?;
 
-        users.remove(index);
-
-        users.push(User::new(name, email));
+        user.email = email.to_string();
 
         Ok(())
     }
@@ -88,16 +74,12 @@ impl UserService {
     pub async fn update_user_name(&self, current_name: &str, new_name: &str) -> Result<(), Error> {
         let mut users = self.users.write().await;
 
-        let index = match users.iter().position(|i| i.name == current_name) {
-            Some(r) => r,
-            None => return Err("Cant find user by name.".into()),
-        };
+        let user = users
+            .iter_mut()
+            .find(|i| i.name == current_name)
+            .ok_or("Cant find user by name.")?;
 
-        let user = users[index].clone();
-
-        users.remove(index);
-
-        users.push(User::new(new_name, user.get_email()));
+        user.name = new_name.to_string();
 
         Ok(())
     }

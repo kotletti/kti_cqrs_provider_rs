@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "example"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "ioc_container_rs",
@@ -25,13 +25,12 @@ dependencies = [
 
 [[package]]
 name = "ioc_container_rs"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59b1bd798794913fe2774bf564817df454ff2e0bfe312c9c1fcd4df6fa546054"
+version = "0.4.0"
+source = "git+https://github.com/kotletti/ioc_container_rs.git?rev=899517fe7d1f9613a687b8a750ae093a9220f647#899517fe7d1f9613a687b8a750ae093a9220f647"
 
 [[package]]
 name = "kti_cqrs_provider_rs"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "ioc_container_rs",
@@ -41,9 +40,8 @@ dependencies = [
 
 [[package]]
 name = "kti_cqrs_rs"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46c4202a5f04c91e8507baec2729d7a38c2ddc12c907589fae5abe5b0222be7c"
+version = "0.5.0"
+source = "git+https://github.com/kotletti/kti_cqrs_rs.git?rev=451fedf8fc2dfaf33e75ac01b5e403920a263c20#451fedf8fc2dfaf33e75ac01b5e403920a263c20"
 dependencies = [
  "async-trait",
 ]
@@ -85,9 +83,9 @@ dependencies = [
 
 [[package]]
 name = "tokio"
-version = "1.53.1"
+version = "1.54.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "202caea871b69668250d242070849eb495be178ed697a3e98aebce5bc81a0bed"
+checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
 dependencies = [
  "pin-project-lite",
  "tokio-macros",

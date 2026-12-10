@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use ioc_container_rs::{errors::error::Error, ports::container_port::ContainerPort};
-use kti_cqrs_provider_rs::ports::handler::command_handler_port::CommandHandlerPort;
+use ioc_container_rs::{adapters::app_context::AppContext, errors::error::Error};
+use kti_cqrs_provider_rs::kti_cqrs_ports_rs::{
+    command_port::CommandPort, handler::command_handler_port::CommandHandlerPort,
+};
 
-use crate::services::user_service::{InjectUserService, User};
+use crate::services::user_service::{User, UserService};
 
 pub struct CreateUserCommand {
     name: String,
@@ -20,18 +22,25 @@ impl CreateUserCommand {
     }
 }
 
-impl InjectUserService for CreateUserCommand {}
+impl CommandPort for CreateUserCommand {
+    type Output = ();
+}
+
+pub struct CreateUserHandler {
+    service: Arc<UserService>,
+}
+
+impl CreateUserHandler {
+    pub fn new(service: Arc<UserService>) -> Self {
+        Self { service }
+    }
+}
 
 #[async_trait]
-impl CommandHandlerPort for CreateUserCommand {
-    type Context = Arc<dyn ContainerPort>;
-    type Output = Result<(), Error>;
-
-    async fn execute(&self, context: Self::Context) -> Self::Output {
-        let service = self.inject_user_service(&context)?;
-
-        service
-            .create_user(User::new(&self.name, &self.email))
+impl CommandHandlerPort<CreateUserCommand, AppContext> for CreateUserHandler {
+    async fn handle(&self, command: CreateUserCommand, _: &AppContext) -> Result<(), Error> {
+        self.service
+            .create_user(User::new(&command.name, &command.email))
             .await
     }
 }

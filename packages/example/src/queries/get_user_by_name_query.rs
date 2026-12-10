@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use ioc_container_rs::{errors::error::Error, ports::container_port::ContainerPort};
-use kti_cqrs_provider_rs::ports::handler::query_handler_port::QueryHandlerPort;
+use ioc_container_rs::{adapters::app_context::AppContext, errors::error::Error};
+use kti_cqrs_provider_rs::kti_cqrs_ports_rs::{
+    handler::query_handler_port::QueryHandlerPort, query_port::QueryPort,
+};
 
-use crate::services::user_service::{InjectUserService, User};
+use crate::services::user_service::{User, UserService};
 
 pub struct GetUserByNameQuery {
     name: String,
@@ -18,16 +20,27 @@ impl GetUserByNameQuery {
     }
 }
 
-impl InjectUserService for GetUserByNameQuery {}
+impl QueryPort for GetUserByNameQuery {
+    type Output = Option<User>;
+}
+
+pub struct GetUserByNameHandler {
+    service: Arc<UserService>,
+}
+
+impl GetUserByNameHandler {
+    pub fn new(service: Arc<UserService>) -> Self {
+        Self { service }
+    }
+}
 
 #[async_trait]
-impl QueryHandlerPort for GetUserByNameQuery {
-    type Context = Arc<dyn ContainerPort>;
-    type Output = Result<Option<User>, Error>;
-
-    async fn execute(&self, context: Self::Context) -> Self::Output {
-        let service = self.inject_user_service(&context)?;
-
-        service.get_user_by_name(&self.name).await
+impl QueryHandlerPort<GetUserByNameQuery, AppContext> for GetUserByNameHandler {
+    async fn handle(
+        &self,
+        query: GetUserByNameQuery,
+        _: &AppContext,
+    ) -> Result<Option<User>, Error> {
+        self.service.get_user_by_name(&query.name).await
     }
 }
